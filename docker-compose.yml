@@ -1,0 +1,53 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: labdb
+      POSTGRES_USER: labuser
+      POSTGRES_PASSWORD: lab-only-password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U labuser -d labdb"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+    networks: [labnet]
+    restart: unless-stopped
+
+  app:
+    build: ./app
+    environment:
+      DATABASE_HOST: db
+      DATABASE_NAME: labdb
+      DATABASE_USER: labuser
+      DATABASE_PASSWORD: lab-only-password
+      DB_POOL_SIZE: "2"
+      DB_POOL_WAIT_SECONDS: "0.5"
+      EXPOSE_DEBUG_ERRORS: "1"
+      LAB_FAULTS_ENABLED: "1"
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - "5000"
+    networks: [labnet]
+    restart: unless-stopped
+
+  proxy:
+    image: nginx:alpine
+    depends_on:
+      - app
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [labnet]
+    restart: unless-stopped
+
+networks:
+  labnet:
+    driver: bridge
+
+volumes:
+  pgdata:
